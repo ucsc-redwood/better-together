@@ -374,9 +374,10 @@ uv run optimizer/orchestrate/05_timeline.py data/sched_logs/<device>_<app>_<back
 ## Citation
 
 The research behind BetterTogether appeared at **IISWC 2025** (Xu et al., UC Santa Cruz /
-Microsoft Research). The paper is bundled in this repo:
-[`IISWC_2025_BetterTogether_Yanwen.pdf`](.github/assets/IISWC_2025_BetterTogether_Yanwen.pdf). If you build on
-this framework, please cite:
+Microsoft Research), where it received a [Best Paper Award](https://iiswc.org/iiswc2025/).
+[Paper](.github/assets/IISWC_2025_BetterTogether_Yanwen.pdf) ·
+[Slides](https://xuyanwen2012.github.io/publications/pdf-iiswc-slides.pdf) ·
+[DOI](https://doi.org/10.1109/IISWC66894.2025.00028). If you build on this framework, please cite:
 
 ```bibtex
 @inproceedings{xu2025bettertogether,
@@ -384,8 +385,11 @@ this framework, please cite:
                Software Pipelining on Heterogeneous SoCs},
   author    = {Xu, Yanwen and Sharma, Rithik and Chen, Zheyuan and
                Mistry, Shaan and Sorensen, Tyler},
-  booktitle = {IEEE International Symposium on Workload Characterization (IISWC)},
-  year      = {2025}
+  booktitle = {2025 IEEE International Symposium on Workload Characterization (IISWC)},
+  year      = {2025},
+  pages     = {233--245},
+  publisher = {IEEE},
+  doi       = {10.1109/IISWC66894.2025.00028}
 }
 ```
 
