@@ -5,14 +5,13 @@ and pinning affinity, validated against
 [`../schemas/device-spec.schema.json`](../schemas/device-spec.schema.json).
 
 These files are the **single source of truth** for device configuration. They
-were extracted from the hardcoded `DeviceRegistry` in
-[`../builtin-apps/conf.cpp`](../builtin-apps/conf.cpp); the C++ runtime will be
-migrated to load them at runtime (see
-[`../docs/reports-for-human/rearchitecture.md`](../docs/reports-for-human/rearchitecture.md), Phase 2), after which
-the hardcoded table is deleted.
+were extracted from the old hardcoded `DeviceRegistry` table. The C++ runtime now
+parses these files, embedded at build time, in
+[`../platform/registry/conf.cpp`](../platform/registry/conf.cpp) (see
+[`../docs/reports-for-human/rearchitecture.md`](../docs/reports-for-human/rearchitecture.md), Phase 2).
 
-> Note: where the top-level `README.md` and `conf.cpp` disagreed about a
-> device's topology, **`conf.cpp` (the code that produced the published
+> Note: where the top-level `README.md` and the old `conf.cpp` table disagreed about a
+> device's topology, **the `conf.cpp` table (the code that produced the published
 > results) is authoritative** and is what these files reflect.
 
 ## Adding a new device
