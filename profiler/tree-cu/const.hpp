@@ -24,7 +24,7 @@ using AppDataPtr = std::unique_ptr<AppDataT>;
 constexpr size_t kPoolSize = 32;
 constexpr size_t kNumToProcess = 100;
 
-using QueueT = SPSCQueue<AppDataT*, kPoolSize>;
+using QueueT = SPSCQueue<AppDataT*, 2 * kPoolSize>;  // holds Size - 1 items
 using LocalQueue = std::queue<AppDataT*>;
 
 // Shared worker / queue / dataset plumbing (was duplicated in all 6 cells).

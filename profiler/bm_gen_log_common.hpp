@@ -121,7 +121,7 @@ static void warmup(const Schedule& schedule,
       make_placed_dataset<AppDataT>(disp, kPoolSize, gpu_stages_of(schedule, gpu_em));
 
   std::vector<QueueT> queues(n_chunks);
-  for (size_t i = 0; i < kPoolSize; ++i) queues[0].enqueue(dataset[i].get());
+  fill_ring(queues[0], dataset);
 
   constexpr size_t num_warmup_items = 5;
   const std::vector<int> host_cores = bt::gpu_host_cores(schedule, gpu_em);
@@ -172,7 +172,7 @@ static void run_schedule(const Schedule& schedule,
       make_placed_dataset<AppDataT>(disp, kPoolSize, gpu_stages_of(schedule, gpu_em));
 
   std::vector<QueueT> queues(n_chunks);
-  for (size_t i = 0; i < kPoolSize; ++i) queues[0].enqueue(dataset[i].get());
+  fill_ring(queues[0], dataset);
 
   Logger<kNumToProcess> logger;
   const std::vector<int> host_cores = bt::gpu_host_cores(schedule, gpu_em);
