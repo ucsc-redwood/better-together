@@ -4,14 +4,22 @@
 #include <glm/glm.hpp>
 #include <memory_resource>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "platform/util/buffer_placement.hpp"
 
 namespace tree {
 
-// From empirical observation, 50% memory is a good ratio for octree
-constexpr auto kMemoryRatio = 0.5f;
+// Octree nodes allocated per input point. Uniform random points need ~0.48; points on a
+// surface (terrain) need more, 0.64 at 100k points. It is not a bound: tightly clustered
+// points can exceed it, so stage 7 checks the actual count (check_octree_capacity).
+constexpr auto kMemoryRatio = 0.75;
+
+// How many octree nodes the stage-7 buffers of an n_input-point AppData hold.
+constexpr size_t octree_capacity(const size_t n_input) {
+  return static_cast<size_t>(static_cast<double>(n_input) * kMemoryRatio);
+}
 
 // VGA	640×480	4:3   ~= 300k points
 // SVGA	800×600	4:3   ~= 400k points
@@ -67,17 +75,17 @@ constexpr auto kRealDataDefaultInputSize = 500'000;
 // | 4     | u_brt_parents_s4             | n_input                      | n_brt_nodes             |
 // | 5     | u_edge_count_s5              | n_input                      | n_brt_nodes             |
 // | 6     | u_edge_offset_s6             | n_input                      | n_brt_nodes             |
-// | 7     | u_oct_corner_s7              | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_cell_size_s7           | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_child_node_mask_s7     | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_child_leaf_mask_s7     | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_children_s7            | 8 * n_input * 0.6f           | 8 * n_octree_nodes      |
+// | 7     | u_oct_corner_s7              | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_cell_size_s7           | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_child_node_mask_s7     | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_child_leaf_mask_s7     | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_children_s7            | 8 * n_input * 0.75           | 8 * n_octree_nodes      |
 // ------------------------------------------------------------------------------------------------
 // Notes:
 // - `n_input` is the total number of input points.
 // - `n_unique` is the number of unique Morton keys (`≤ n_input`).
 // - `n_brt_nodes` is the number of Binary Radix Tree nodes (`= n_unique - 1`).
-// - `n_octree_nodes` is determined after Stage 6, usually ~50% of `n_input`.
+// - `n_octree_nodes` is determined after Stage 6, ~50-65% of `n_input` (see kMemoryRatio).
 // - `u_oct_children_s7` is 8× larger because each octree node can have up to 8 children.
 // clang-format on
 
@@ -173,6 +181,18 @@ struct AppData {
     }
 
     return n_octree_nodes;
+  }
+
+  // Stage 7 writes n_octree_nodes nodes, a count only known after stage 6. Throws if they do
+  // not fit: call it before stage 7 writes, or (Vulkan, where the shader skips the writes)
+  // once the count is back on the host.
+  void check_octree_capacity() const {
+    if (get_n_octree_nodes() > octree_capacity(n_input)) {
+      throw std::runtime_error("octree needs " + std::to_string(n_octree_nodes) +
+                               " nodes but the buffers hold " +
+                               std::to_string(octree_capacity(n_input)) + " (" +
+                               std::to_string(n_input) + " points): raise tree::kMemoryRatio");
+    }
   }
 
   void set_n_unique(const uint32_t n_unique) { this->n_unique = n_unique; }

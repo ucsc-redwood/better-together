@@ -3,6 +3,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory_resource>
 
 #include "apps/tree/testing/tree_invariants.hpp"
@@ -638,6 +639,31 @@ TEST(TreeOracleSelfTest, MissingLeafLinksFail) {
 TEST(TreeOracleSelfTest, SpuriousLeafLinksFail) {
   const auto r = Stage7CheckAfterLeafMaskReset(0);
   EXPECT_FALSE(r) << r.message();
+}
+
+// The octree's node count depends on the points, so it can exceed what stage 7's buffers were
+// sized for. Points on a surface must fit (they overran the buffers at a ratio of 0.5); points
+// that still do not fit must throw instead of writing past the end.
+TEST(TreeOctreeCapacityOmp, TerrainFits) {
+  constexpr int kSide = 316;  // ~100k points
+  tree::AppData app(std::pmr::new_delete_resource(), kSide * kSide);
+  for (int i = 0; i < kSide * kSide; ++i) {
+    const float x = (static_cast<float>(i % kSide) + 0.5f) * tree::kRange / kSide;
+    const float y = (static_cast<float>(i / kSide) + 0.5f) * tree::kRange / kSide;
+    const float z = 512.0f + 120.0f * std::sin(x * 0.01f) * std::cos(y * 0.013f);
+    app.u_input_points_s0[i] = glm::vec4(x, y, z, 1.0f);
+  }
+  tree::omp::dispatch_multi_stage(app, 1, 7);
+  EXPECT_GT(app.get_n_octree_nodes(), app.get_n_input() / 2) << "input no longer covers the bug";
+  EXPECT_LE(app.get_n_octree_nodes(), app.u_oct_corner_s7.size());
+}
+
+TEST(TreeOctreeCapacityOmp, TooManyNodesThrow) {
+  tree::AppData app(std::pmr::new_delete_resource(), 1024);
+  tree::testing::FillWithDistantPairs(app);
+  tree::omp::dispatch_multi_stage(app, 1, 6);
+  ASSERT_GT(app.get_n_octree_nodes(), app.u_oct_corner_s7.size());
+  EXPECT_THROW(tree::omp::dispatch_multi_stage(app, 7, 7), std::runtime_error);
 }
 
 TEST(Placement, CpuChunkBuffersStayBoundary) {

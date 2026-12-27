@@ -139,6 +139,19 @@ TEST(TreeDiffVulkanChained, Stage1_MortonBoundary) {
 
 // Octree-build spec, "Many leaves linked into one node concurrently": stage 7 (both
 // phases) 100 times on an input where 4 brt nodes link 8 leaves into each node.
+// More octree nodes than the stage-7 buffers hold, with stages 6 and 7 in one submit: the
+// shader must write nothing and the dispatcher must throw.
+TEST(TreeOctreeCapacityVulkan, TooManyNodesThrow) {
+  if (!kiss_vk::has_integrated_gpu()) GTEST_SKIP() << "no integrated GPU";
+  tree::vulkan::VulkanDispatcher disp;
+  tree::vulkan::VkAppData app(disp.get_mr(), 1024);
+  tree::testing::FillWithDistantPairs(app);
+  std::ranges::fill(app.u_oct_cell_size_s7, -1.0f);
+  EXPECT_THROW(disp.dispatch_multi_stage(app, 1, 7), std::runtime_error);
+  ASSERT_GT(app.get_n_octree_nodes(), app.u_oct_cell_size_s7.size());
+  EXPECT_TRUE(std::ranges::all_of(app.u_oct_cell_size_s7, [](float v) { return v == -1.0f; }));
+}
+
 TEST(TreeLeafRaceVulkan, ConcurrentLeafLinksKeepEveryBit) {
   if (!VulkanChainedTreeRunner::Available()) GTEST_SKIP() << "no integrated GPU";
   VulkanChainedTreeRunner runner;
