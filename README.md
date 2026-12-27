@@ -7,6 +7,11 @@
 **Profile-guided software pipelining for _integrated_ heterogeneous edge SoCs** — pipeline an
 app's stages across the CPU cores **and the integrated GPU/accelerator** that share the chip.
 
+**🏆 Best Paper Award, IISWC 2025** ·
+[Paper](.github/assets/IISWC_2025_BetterTogether_Yanwen.pdf) ·
+[Slides](https://xuyanwen2012.github.io/publications/pdf-iiswc-slides.pdf) ·
+[DOI](https://doi.org/10.1109/IISWC66894.2025.00028) · [Cite](#citation)
+
 <p>
   <img src="https://img.shields.io/badge/Vulkan-AC162C?style=flat-square&logo=vulkan&logoColor=white" alt="Vulkan"/>
   <img src="https://img.shields.io/badge/CUDA-76B900?style=flat-square&logo=nvidia&logoColor=white" alt="CUDA"/>
@@ -26,6 +31,10 @@ app's stages across the CPU cores **and the integrated GPU/accelerator** that sh
 > profiles each application stage **under representative interference**, solves stage→PU
 > assignment with a **z3 SMT** solver, and runs the stages as a real software pipeline across the
 > chip.
+>
+> **In the paper:** 2.14× geomean speedup, up to 7.59×, over the faster of the CPU-only and
+> GPU-only baselines, across three vision workloads on Google Pixel, OnePlus and NVIDIA Jetson.
+> These are the published results, not measurements of the current code.
 
 ---
 
@@ -374,9 +383,10 @@ uv run optimizer/orchestrate/05_timeline.py data/sched_logs/<device>_<app>_<back
 ## Citation
 
 The research behind BetterTogether appeared at **IISWC 2025** (Xu et al., UC Santa Cruz /
-Microsoft Research). The paper is bundled in this repo:
-[`IISWC_2025_BetterTogether_Yanwen.pdf`](.github/assets/IISWC_2025_BetterTogether_Yanwen.pdf). If you build on
-this framework, please cite:
+Microsoft Research), where it received a [Best Paper Award](https://iiswc.org/iiswc2025/).
+[Paper](.github/assets/IISWC_2025_BetterTogether_Yanwen.pdf) ·
+[Slides](https://xuyanwen2012.github.io/publications/pdf-iiswc-slides.pdf) ·
+[DOI](https://doi.org/10.1109/IISWC66894.2025.00028). If you build on this framework, please cite:
 
 ```bibtex
 @inproceedings{xu2025bettertogether,
@@ -384,8 +394,11 @@ this framework, please cite:
                Software Pipelining on Heterogeneous SoCs},
   author    = {Xu, Yanwen and Sharma, Rithik and Chen, Zheyuan and
                Mistry, Shaan and Sorensen, Tyler},
-  booktitle = {IEEE International Symposium on Workload Characterization (IISWC)},
-  year      = {2025}
+  booktitle = {2025 IEEE International Symposium on Workload Characterization (IISWC)},
+  year      = {2025},
+  pages     = {233--245},
+  publisher = {IEEE},
+  doi       = {10.1109/IISWC66894.2025.00028}
 }
 ```
 

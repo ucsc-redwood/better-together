@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+message: "If you use BetterTogether, please cite the IISWC 2025 paper."
+title: "BetterTogether"
+type: software
+authors:
+  - family-names: Xu
+    given-names: Yanwen
+  - family-names: Sharma
+    given-names: Rithik
+  - family-names: Chen
+    given-names: Zheyuan
+  - family-names: Mistry
+    given-names: Shaan
+  - family-names: Sorensen
+    given-names: Tyler
+repository-code: "https://github.com/ucsc-redwood/better-together"
+license: MIT
+preferred-citation:
+  type: conference-paper
+  title: "BetterTogether: An Interference-Aware Framework for Fine-grained Software Pipelining on Heterogeneous SoCs"
+  authors:
+    - family-names: Xu
+      given-names: Yanwen
+    - family-names: Sharma
+      given-names: Rithik
+    - family-names: Chen
+      given-names: Zheyuan
+    - family-names: Mistry
+      given-names: Shaan
+    - family-names: Sorensen
+      given-names: Tyler
+  collection-title: "2025 IEEE International Symposium on Workload Characterization (IISWC)"
+  conference:
+    name: "IISWC 2025"
+    city: Irvine
+    region: CA
+    country: US
+    date-start: 2025-10-12
+    date-end: 2025-10-14
+  publisher:
+    name: IEEE
+  year: 2025
+  month: 10
+  start: 233
+  end: 245
+  doi: 10.1109/IISWC66894.2025.00028
+  url: "https://ieeexplore.ieee.org/document/11242071"
