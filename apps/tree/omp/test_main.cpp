@@ -648,8 +648,9 @@ TEST(TreeOctreeCapacityOmp, TerrainFits) {
   constexpr int kSide = 316;  // ~100k points
   tree::AppData app(std::pmr::new_delete_resource(), kSide * kSide);
   for (int i = 0; i < kSide * kSide; ++i) {
+    const int row = i / kSide;
     const float x = (static_cast<float>(i % kSide) + 0.5f) * tree::kRange / kSide;
-    const float y = (static_cast<float>(i / kSide) + 0.5f) * tree::kRange / kSide;
+    const float y = (static_cast<float>(row) + 0.5f) * tree::kRange / kSide;
     const float z = 512.0f + 120.0f * std::sin(x * 0.01f) * std::cos(y * 0.013f);
     app.u_input_points_s0[i] = glm::vec4(x, y, z, 1.0f);
   }

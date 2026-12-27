@@ -177,6 +177,7 @@ TEST(ScheduleGpuReuse, TwoCudaChunksRejected) {
 // the failed enqueue was ignored, so the pipeline ran one item short.
 TEST(FillRing, WholePoolOrThrow) {
   std::vector<std::unique_ptr<int>> pool;
+  pool.reserve(4);
   for (int i = 0; i < 4; ++i) pool.push_back(std::make_unique<int>(i));
 
   SPSCQueue<int*, 4> too_small;
