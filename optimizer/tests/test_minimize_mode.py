@@ -53,6 +53,20 @@ def test_gapness_is_not_degenerate():
     )
 
 
+def test_min_time_and_gapness_match_the_chunks():
+    """The metrics describe the emitted chunks in both modes. max_time mode used to report
+    the solver's T_min, which nothing maximizes there, so it was an arbitrary lower bound."""
+    for mode in ("gapness", "max_time"):
+        sols = solve_optimization_problem(
+            STAGES, num_solutions=20, app_name="cifar-dense", minimize_mode=mode
+        )
+        for sol in sols:
+            times = [chunk["time"] for chunk in sol["chunks"]]
+            metrics = sol["metrics"]
+            assert abs(metrics["min_time"] - min(times)) < 1e-6, mode
+            assert abs(metrics["gapness"] - (max(times) - min(times))) < 1e-6, mode
+
+
 def test_absent_tier_never_assigned():
     """A tier encoded as UNAVAILABLE must never appear in any chunk, under EITHER objective
     (structural forbid, not just a cost penalty)."""
@@ -72,5 +86,6 @@ def test_absent_tier_never_assigned():
 if __name__ == "__main__":
     test_max_time_finds_split()
     test_gapness_is_not_degenerate()
+    test_min_time_and_gapness_match_the_chunks()
     test_absent_tier_never_assigned()
     print("PASS: gapness non-degenerate + absent tiers structurally forbidden")
