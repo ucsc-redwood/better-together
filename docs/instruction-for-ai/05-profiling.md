@@ -131,7 +131,7 @@ per-stage fields with `start_stage`/`end_stage`, `gap_ms`, `submissions`, and th
 provenance). The store keeps them in `range-NNN.jsonl` **beside** the per-stage `run-NNN.jsonl`
 of the same scenario directory; per-stage readers glob `run-*.jsonl` and never see them.
 `n(n+1)/2` ranges: 28 for tree, 66 for the cifar apps. Sweep times measured on the phones
-(2026-10-16): [`openspec/changes/gpu-chunk-cost-model/design.md`](../../openspec/changes/gpu-chunk-cost-model/design.md)
+(2026-10-16): [`openspec/changes/archive/2026-10-17-gpu-chunk-cost-model/design.md`](../../openspec/changes/archive/2026-10-17-gpu-chunk-cost-model/design.md)
 ("Sweep durations").
 
 ```bash

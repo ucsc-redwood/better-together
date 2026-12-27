@@ -116,7 +116,7 @@ RGA itself at `/tmp/rga/`.
    buy nothing; the win is in feeding them (overlap, fewer round-trips).
 5. **`tmp_single_radixsort_warp{16,32,64}` look experimental/unused in the hot
    path.** They are registered in
-   [`all_shaders.hpp`](../../../builtin-apps/common/kiss-vk/shaders/all_shaders.hpp)
+   [`all_shaders.hpp`](../../../platform/engine/vulkan/shaders/all_shaders.hpp)
    but the sort pipeline uses the multi-pass `multi_radixsort_*` variants; the
    single-pass `tmp_*` ones (the only kernels above 37 VGPR) appear to be dead
    weight. Worth confirming and pruning — not a perf issue, just clarity.

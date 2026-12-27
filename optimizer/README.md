@@ -57,7 +57,7 @@ uv run optimizer/analysis/coverage.py            # 12/12 supported cells when co
 _profiling table_) and runs the z3 solver to emit schedule JSONs; `03_run_schedule.py`
 runs them on a device; `04_parse_schedules.py` parses the per-task logs. Full
 step-by-step:
-[`docs/instruction-for-ai/06-end-to-end-scheduling.md`](../../docs/instruction-for-ai/06-end-to-end-scheduling.md).
+[`docs/instruction-for-ai/06-end-to-end-scheduling.md`](../docs/instruction-for-ai/06-end-to-end-scheduling.md).
 
 ```bash
 uv run optimizer/orchestrate/02_gen_schedule_merged.py --profiling_root data/profiling \
