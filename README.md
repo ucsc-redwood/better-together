@@ -380,6 +380,30 @@ uv run optimizer/orchestrate/05_timeline.py data/sched_logs/<device>_<app>_<back
 
 ---
 
+## Related work, and when this fits
+
+The comparison below follows Section VI of the
+[paper](https://xuyanwen2012.github.io/publications/bettertogether/#sec-vi).
+
+| Work | How BetterTogether differs |
+|---|---|
+| Earlier pipeline schedulers for CPU cores, clusters, or CPU + GPU inference | They rely on static cost models that do not capture interference between processors. |
+| [StarPU](https://starpu.gitlabpages.inria.fr/) and MOSCOA | StarPU schedules task graphs dynamically and MOSCOA searches for static schedules. Neither specifically addresses edge devices with big.LITTLE cores. |
+| Studies of interference on mobile and embedded chips | They do not address interference between the stages of one application. |
+| [Redwood](https://github.com/xuyanwen2012/redwood-rt) (ISPASS 2023) | It splits tree traversals between a CPU and a GPU or FPGA. BetterTogether covers any application that splits into stages. |
+
+The paper is relevant if your work is about:
+
+- running one application on the CPU cores and the integrated GPU at the same time
+- pipeline parallelism or scheduling on a heterogeneous SoC, such as a phone or a Jetson
+- predicting performance when processors that share memory slow each other down
+
+It is a poor fit if the input is not a stream, if the work does not split into stages, or if the
+schedule has to change at runtime: schedules are static. The paper leaves discrete GPUs to
+future work.
+
+---
+
 ## Citation
 
 The research behind BetterTogether appeared at **IISWC 2025** (Xu et al., UC Santa Cruz /
