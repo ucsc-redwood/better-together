@@ -388,7 +388,7 @@ The comparison below follows Section VI of the
 | Work | How BetterTogether differs |
 |---|---|
 | Earlier pipeline schedulers for CPU cores, clusters, or CPU + GPU inference | They rely on static cost models that do not capture interference between processors. |
-| [StarPU](https://starpu.gitlabpages.inria.fr/) and MOSCOA | StarPU schedules task graphs dynamically and MOSCOA searches for static schedules. Neither specifically addresses edge devices with big.LITTLE cores. |
+| [StarPU](https://github.com/starpu-runtime/starpu) and MOSCOA | StarPU schedules task graphs dynamically and MOSCOA searches for static schedules. Neither specifically addresses edge devices with big.LITTLE cores. |
 | Studies of interference on mobile and embedded chips | They do not address interference between the stages of one application. |
 | [Redwood](https://github.com/xuyanwen2012/redwood-rt) (ISPASS 2023) | It splits tree traversals between a CPU and a GPU or FPGA. BetterTogether covers any application that splits into stages. |
 
