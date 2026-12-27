@@ -88,7 +88,8 @@ struct OctreePushConstants {
   float min_coord;
   float range;
   int32_t n_brt_nodes;
-  int32_t phase;  // 0: make the octree nodes, 1: link the leaves (tree_build_octree.comp)
+  int32_t phase;          // 0: make the octree nodes, 1: link the leaves (tree_build_octree.comp)
+  int32_t max_oct_nodes;  // capacity of the octree buffers: with more nodes, write nothing
 };
 
 // ----------------------------------------------------------------------------
@@ -500,13 +501,15 @@ void VulkanDispatcher::record_stage_7(VkAppData_Safe& appdata, kiss_vk::Sequence
                           engine.get_buffer_info(appdata.u_brt_has_leaf_left_s4),        // input
                           engine.get_buffer_info(appdata.u_brt_has_leaf_right_s4),       // input
                       });
-    algo->record_push_constants(seq,
-                                OctreePushConstants{
-                                    .min_coord = tree::kMinCoord,
-                                    .range = tree::kRange,
-                                    .n_brt_nodes = static_cast<int32_t>(appdata.get_n_brt_nodes()),
-                                    .phase = phase,
-                                });
+    algo->record_push_constants(
+        seq,
+        OctreePushConstants{
+            .min_coord = tree::kMinCoord,
+            .range = tree::kRange,
+            .n_brt_nodes = static_cast<int32_t>(appdata.get_n_brt_nodes()),
+            .phase = phase,
+            .max_oct_nodes = static_cast<int32_t>(tree::octree_capacity(appdata.get_n_input())),
+        });
     // The shader loops over brt node indices [0, n_brt_nodes); size the grid for
     // n_brt_nodes (the grid-stride loop covers the rest).
     algo->record_dispatch(
@@ -705,13 +708,15 @@ void VulkanDispatcher::record_stage_7(VkAppData& appdata, kiss_vk::Sequence& seq
                           engine.get_buffer_info(appdata.u_brt_has_leaf_left_s4),    // input
                           engine.get_buffer_info(appdata.u_brt_has_leaf_right_s4),   // input
                       });
-    algo->record_push_constants(seq,
-                                OctreePushConstants{
-                                    .min_coord = tree::kMinCoord,
-                                    .range = tree::kRange,
-                                    .n_brt_nodes = static_cast<int32_t>(appdata.get_n_brt_nodes()),
-                                    .phase = phase,
-                                });
+    algo->record_push_constants(
+        seq,
+        OctreePushConstants{
+            .min_coord = tree::kMinCoord,
+            .range = tree::kRange,
+            .n_brt_nodes = static_cast<int32_t>(appdata.get_n_brt_nodes()),
+            .phase = phase,
+            .max_oct_nodes = static_cast<int32_t>(tree::octree_capacity(appdata.get_n_input())),
+        });
     algo->record_dispatch(
         seq, {static_cast<uint32_t>(kiss_vk::div_ceil(appdata.get_n_brt_nodes(), 256)), 1, 1});
   }
@@ -782,6 +787,9 @@ void VulkanDispatcher::complete_multi_stage(VkAppData& data,
   if (start_stage <= 6 && end_stage >= 6) {
     data.set_n_octree_nodes(data.u_edge_offset_s6[data.get_n_brt_nodes() - 1]);
   }
+  // Stages 6 and 7 may share one submit, so the host only learns the count here; the shader
+  // has skipped its writes if they would not fit.
+  if (end_stage == 7) data.check_octree_capacity();
 }
 
 }  // namespace tree::vulkan

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
@@ -169,6 +170,26 @@ TEST(ScheduleGpuReuse, TwoCudaChunksRejected) {
                                                    {ExecutionModel::kCuda, ProcessorType::kCuda}}));
   ASSERT_TRUE(reason.has_value());
   EXPECT_NE(reason.value_or("").find("chunk 2"), std::string::npos);  // the second CUDA chunk
+}
+
+// ---- fill_ring: the whole pool enters the ring, or it throws ----------------------------
+// Regression: the profilers sized their queues at kPoolSize, an SPSCQueue holds Size - 1, and
+// the failed enqueue was ignored, so the pipeline ran one item short.
+TEST(FillRing, WholePoolOrThrow) {
+  std::vector<std::unique_ptr<int>> pool;
+  pool.reserve(4);
+  for (int i = 0; i < 4; ++i) pool.push_back(std::make_unique<int>(i));
+
+  SPSCQueue<int*, 4> too_small;
+  EXPECT_THROW(fill_ring(too_small, pool), std::logic_error);
+
+  SPSCQueue<int*, 8> q;
+  fill_ring(q, pool);
+  for (int i = 0; i < 4; ++i) {
+    int* item = nullptr;
+    ASSERT_TRUE(q.dequeue(item));
+    EXPECT_EQ(*item, i);
+  }
 }
 
 // ---- inflight_worker: up to `depth` items in flight, handed on in FIFO order ----------

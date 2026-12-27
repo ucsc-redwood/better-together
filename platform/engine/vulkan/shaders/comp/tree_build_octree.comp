@@ -32,6 +32,7 @@ layout(push_constant) uniform Constants {
   float range;
   int n_brt_nodes;
   int phase;
+  int max_oct_nodes;  // capacity of the octree buffers
 };
 
 layout(local_size_x = 256) in;
@@ -196,6 +197,10 @@ void k_LinkLeafNodes(int i) {
 }
 
 void main() {
+  // More nodes than the buffers hold: write nothing. The host reads the same count after the
+  // submit and throws (VulkanDispatcher::complete_multi_stage).
+  if (node_offsets[n_brt_nodes - 1] > uint(max_oct_nodes)) return;
+
   const uint idx =
       gl_LocalInvocationID.x + gl_WorkGroupSize.x * gl_WorkGroupID.x;
   const uint stride = gl_WorkGroupSize.x * gl_NumWorkGroups.x;

@@ -45,6 +45,18 @@ template <class LocalQueue, class AppData>
   return q;
 }
 
+// Put the whole pool into the ring's first queue. Throws if it does not fit: a dropped item
+// would leave the pipeline running with fewer items in flight and no other sign of it.
+template <class Queue, class AppData>
+inline void fill_ring(Queue& q, const std::vector<std::unique_ptr<AppData>>& dataset) {
+  for (const auto& item : dataset) {
+    if (!q.enqueue(item.get())) {
+      throw std::logic_error("fill_ring: the queue cannot hold the pool of " +
+                             std::to_string(dataset.size()) + " items");
+    }
+  }
+}
+
 // ----------------------------------------------------------------------------
 // Main Worker: pull an AppData from q_in, run func, push to q_out (reset on the
 // last stage). Busy-yield SPSC queues.

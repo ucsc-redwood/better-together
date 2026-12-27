@@ -28,21 +28,16 @@ namespace tree {
 // | 4     | u_brt_parents_s4             | n_input                      | n_brt_nodes             |
 // | 5     | u_edge_count_s5              | n_input                      | n_brt_nodes             |
 // | 6     | u_edge_offset_s6             | n_input                      | n_brt_nodes             |
-// | 7     | u_oct_corner_s7              | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_cell_size_s7           | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_child_node_mask_s7     | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_child_leaf_mask_s7     | n_input * 0.6f               | n_octree_nodes          |
-// | 7     | u_oct_children_s7            | 8 * n_input * 0.6f           | 8 * n_octree_nodes      |
+// | 7     | u_oct_corner_s7              | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_cell_size_s7           | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_child_node_mask_s7     | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_child_leaf_mask_s7     | n_input * 0.75               | n_octree_nodes          |
+// | 7     | u_oct_children_s7            | 8 * n_input * 0.75           | 8 * n_octree_nodes      |
 // | 7     | u_num_selected_out           | 1                            | 1                       |
 // ------------------------------------------------------------------------------------------------
 // clang-format on
 AppData::AppData(std::pmr::memory_resource* mr, const size_t n_input)
     : AppData(bt::place_all_in(mr), n_input) {}
-
-namespace {
-// n * kMemoryRatio, truncated: the octree buffers are sized as a fraction of the input.
-size_t scaled(const size_t n) { return static_cast<size_t>(static_cast<float>(n) * kMemoryRatio); }
-}  // namespace
 
 // The stages are the ones that touch the buffer on ANY backend (the data flow of the table
 // above): a buffer produced by stage k and consumed by k+1.. lists all of them, so a
@@ -67,16 +62,18 @@ AppData::AppData(const bt::PlaceBuffer& place, const size_t n_input)
       u_brt_parents_s4(n_input, place(bt::BufferKind::kActivation, {4, 5, 7})),
       u_edge_count_s5(n_input, place(bt::BufferKind::kActivation, {5, 6, 7})),
       u_edge_offset_s6(n_input, place(bt::BufferKind::kActivation, {bt::kHostSparse, 6, 7})),
-      u_oct_children_s7(scaled(n_input * 8),
+      u_oct_children_s7(8 * octree_capacity(n_input),
                         place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
-      u_oct_corner_s7(scaled(n_input), place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
-      u_oct_cell_size_s7(scaled(n_input), place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
-      u_oct_child_node_mask_s7(scaled(n_input),
+      u_oct_corner_s7(octree_capacity(n_input),
+                      place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
+      u_oct_cell_size_s7(octree_capacity(n_input),
+                         place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
+      u_oct_child_node_mask_s7(octree_capacity(n_input),
                                place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
       // All-ones: a leaf link CLEARS its octant's bit, so a zero bit is a leaf slot. (Left at
       // 0, every link was a no-op and every free octant read as a leaf.)
       u_oct_child_leaf_mask_s7(
-          scaled(n_input), 0xFF, place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
+          octree_capacity(n_input), 0xFF, place(bt::BufferKind::kActivation, {bt::kHostSparse, 7})),
       u_num_selected_out(1, place(bt::BufferKind::kActivation, {0})) {
   // BT_TREE_DATA_DIR set -> real Octomap-derived corpus (points.npy), a fixed-size
   // prefix loaded via bt::npy::load_prefix; fails loud on any problem, never a

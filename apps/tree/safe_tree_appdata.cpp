@@ -137,11 +137,11 @@ SafeAppData::SafeAppData(std::pmr::memory_resource* mr)
       u_oct_child_leaf_mask_s7(
           HostTreeManager::getInstance().getAppData()->u_oct_child_leaf_mask_s7, mr),
       // Initialize output vectors with same sizes as their input counterparts
-      u_oct_children_s7_out(n_input * 8 * kMemoryRatio, mr),  // 8x for children
-      u_oct_corner_s7_out(n_input * kMemoryRatio, mr),
-      u_oct_cell_size_s7_out(n_input * kMemoryRatio, mr),
-      u_oct_child_node_mask_s7_out(n_input * kMemoryRatio, mr),
-      u_oct_child_leaf_mask_s7_out(static_cast<size_t>(static_cast<float>(n_input) * kMemoryRatio),
+      u_oct_children_s7_out(8 * octree_capacity(n_input), mr),  // 8x for children
+      u_oct_corner_s7_out(octree_capacity(n_input), mr),
+      u_oct_cell_size_s7_out(octree_capacity(n_input), mr),
+      u_oct_child_node_mask_s7_out(octree_capacity(n_input), mr),
+      u_oct_child_leaf_mask_s7_out(octree_capacity(n_input),
                                    0xFF,
                                    mr) {  // all-ones, see AppData
   if (!HostTreeManager::getInstance().getAppData()) {

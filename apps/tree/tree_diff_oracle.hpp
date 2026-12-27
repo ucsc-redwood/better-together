@@ -52,6 +52,18 @@
 
 namespace tree::testing {
 
+// Pairs of neighbouring points, the pairs far apart: each pair needs its own chain of octree
+// nodes, so the octree has more nodes than points and cannot fit the stage-7 buffers.
+inline void FillWithDistantPairs(tree::AppData& a) {
+  for (uint32_t i = 0; i < a.get_n_input(); ++i) {
+    const uint32_t pair = i / 2;
+    a.u_input_points_s0[i] = glm::vec4(static_cast<float>(pair % 8 * 128 + i % 2) + 0.5f,
+                                       static_cast<float>(pair / 8 % 8 * 128) + 0.5f,
+                                       static_cast<float>(pair / 64 % 8 * 128) + 0.5f,
+                                       1.0f);
+  }
+}
+
 // Reinterpret a contiguous range of glm::vec4 as a flat float span (4 per elem).
 template <class Vec4Range>
 [[nodiscard]] inline std::span<const float> AsFloats(const Vec4Range& v) {
