@@ -282,6 +282,7 @@ void run_stage_6(tree::AppData& appdata, const CpuPin& /*pin*/) {
 }
 
 void run_stage_7(tree::AppData& appdata, const CpuPin& pin) {
+  appdata.check_octree_capacity();
   const int start = 0;
   const int end = static_cast<int>(appdata.get_n_brt_nodes());
 

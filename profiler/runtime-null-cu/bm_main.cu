@@ -85,9 +85,10 @@ int main(int argc, char** argv) {
   std::vector<NullTask> pool(kPool);
   std::vector<NullTask> tasks(static_cast<size_t>(n_tasks));
 
-  SPSCQueue<NullTask*, kPool> q01, q1out;
+  // 2 * kPool: an SPSCQueue holds Size - 1 items.
+  SPSCQueue<NullTask*, 2 * kPool> q01, q1out;
   // Pre-fill: producer side is the pool itself (classic gen-logs shape).
-  SPSCQueue<NullTask*, kPool> qfree;
+  SPSCQueue<NullTask*, 2 * kPool> qfree;
   for (auto& t : pool) qfree.enqueue(&t);
 
   auto gpu_chunk = [&](NullTask* t) {

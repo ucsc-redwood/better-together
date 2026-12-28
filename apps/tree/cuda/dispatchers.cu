@@ -348,6 +348,7 @@ void CudaDispatcher::run_stage_6_async(tree::AppData& appdata) {
 }
 
 void CudaDispatcher::run_stage_7_async(tree::AppData& appdata) {
+  appdata.check_octree_capacity();
   LOG_KERNEL(LogKernelType::kCUDA, 7, &appdata);
 
   const auto total_iterations = appdata.get_n_brt_nodes();

@@ -10,6 +10,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <deque>
 #include <exception>
@@ -45,6 +46,18 @@ template <class LocalQueue, class AppData>
   return q;
 }
 
+// Put the whole pool into the ring's first queue. Throws if it does not fit: a dropped item
+// would leave the pipeline running with fewer items in flight and no other sign of it.
+template <class Queue, class AppData>
+inline void fill_ring(Queue& q, const std::vector<std::unique_ptr<AppData>>& dataset) {
+  for (const auto& item : dataset) {
+    if (!q.enqueue(item.get())) {
+      throw std::logic_error("fill_ring: the queue cannot hold the pool of " +
+                             std::to_string(dataset.size()) + " items");
+    }
+  }
+}
+
 // ----------------------------------------------------------------------------
 // Main Worker: pull an AppData from q_in, run func, push to q_out (reset on the
 // last stage). Busy-yield SPSC queues.
@@ -53,13 +66,16 @@ template <class LocalQueue, class AppData>
 // catch it). Catch it here, log it (the operator's signal -- std::thread can't carry
 // a default-arg sink, so we don't try to thread one through), and ALWAYS re-enqueue
 // the item so the next worker in the SPSC ring keeps draining -- catching-and-breaking
-// would instead hang every downstream worker on its busy-yield dequeue.
+// would instead hang every downstream worker on its busy-yield dequeue. Every worker counts
+// each item it failed on in `failures`: once the threads are joined, a non-zero count is the
+// caller's only sign that the run (its outputs and its timings) is not valid.
 template <class Queue, class AppData>
 inline void worker(Queue& q_in,
                    Queue& q_out,
                    std::function<void(AppData*)> func,
                    const size_t num_items_to_process,
-                   const bool is_last = false) {
+                   const bool is_last,
+                   std::atomic<size_t>& failures) {
   for (size_t i = 0; i < num_items_to_process; ++i) {
     AppData* app = nullptr;
     while (!q_in.dequeue(app)) {
@@ -75,14 +91,17 @@ inline void worker(Queue& q_in,
       try {
         func(app);
       } catch (const std::exception& e) {
+        ++failures;
         spdlog::error("worker: item {} threw: {}", i, e.what());
       } catch (...) {
+        ++failures;
         spdlog::error("worker: item {} threw unknown exception", i);
       }
       if (is_last) {
         app->reset();
       }
     } else {
+      ++failures;
       spdlog::error("worker: item {} dequeued a null app (invariant violation)", i);
     }
     // ------------------------------------------------------------------------
@@ -100,7 +119,7 @@ inline void worker(Queue& q_in,
 // downstream, so items leave in the order they entered. depth 1 is worker() exactly:
 // dequeue, submit, wait, enqueue. on_submit/on_complete(item index) bracket an item's
 // time in the chunk (worker_with_record's ticks). Same exception and null-item handling as
-// worker(): log, and always hand the item on.
+// worker(): log, count, and always hand the item on.
 // ----------------------------------------------------------------------------
 template <class Queue, class AppData>
 inline void inflight_worker(Queue& q_in,
@@ -110,6 +129,7 @@ inline void inflight_worker(Queue& q_in,
                             const size_t num_items_to_process,
                             const bool is_last,
                             const size_t depth,
+                            std::atomic<size_t>& failures,
                             const std::function<void(size_t)>& on_submit = {},
                             const std::function<void(size_t)>& on_complete = {}) {
   struct InFlight {
@@ -130,6 +150,7 @@ inline void inflight_worker(Queue& q_in,
       }
       InFlight f{.index = dequeued++, .app = app, .submitted = false, .ticket = 0};
       if (app == nullptr) {
+        ++failures;
         spdlog::error("inflight_worker: item {} dequeued a null app (invariant violation)",
                       f.index);
       } else {
@@ -138,8 +159,10 @@ inline void inflight_worker(Queue& q_in,
           f.ticket = submit(app);
           f.submitted = true;
         } catch (const std::exception& e) {
+          ++failures;
           spdlog::error("inflight_worker: item {} submit threw: {}", f.index, e.what());
         } catch (...) {
+          ++failures;
           spdlog::error("inflight_worker: item {} submit threw unknown exception", f.index);
         }
       }
@@ -153,8 +176,10 @@ inline void inflight_worker(Queue& q_in,
         complete(f.app, f.ticket);
         if (on_complete) on_complete(f.index);
       } catch (const std::exception& e) {
+        ++failures;
         spdlog::error("inflight_worker: item {} threw: {}", f.index, e.what());
       } catch (...) {
+        ++failures;
         spdlog::error("inflight_worker: item {} threw unknown exception", f.index);
       }
     }
@@ -185,8 +210,8 @@ inline void inflight_worker(Queue& q_in,
 }
 
 // See worker() above: a throw here (e.g. Logger OOB on a malformed >kMaxChunks
-// schedule) would terminate the process from a worker thread. Catch it, log it with
-// the chunk context, and re-enqueue so the SPSC ring doesn't deadlock.
+// schedule) would terminate the process from a worker thread. Catch it, count it, log
+// it with the chunk context, and re-enqueue so the SPSC ring doesn't deadlock.
 template <class Queue, class AppData, size_t N>
 inline void worker_with_record(const int chunk_id,
                                Logger<N>& logger,
@@ -194,7 +219,8 @@ inline void worker_with_record(const int chunk_id,
                                Queue& q_out,
                                std::function<void(AppData*)> func,
                                const size_t num_items_to_process,
-                               const bool is_last = false) {
+                               const bool is_last,
+                               std::atomic<size_t>& failures) {
   for (size_t processing_id = 0; processing_id < num_items_to_process; ++processing_id) {
     AppData* app = nullptr;
     while (!q_in.dequeue(app)) {
@@ -210,9 +236,11 @@ inline void worker_with_record(const int chunk_id,
         func(app);
         logger.end_tick(processing_id, chunk_id);
       } catch (const std::exception& e) {
+        ++failures;
         spdlog::error(
             "worker_with_record: chunk {} item {} threw: {}", chunk_id, processing_id, e.what());
       } catch (...) {
+        ++failures;
         spdlog::error("worker_with_record: chunk {} item {} threw unknown exception",
                       chunk_id,
                       processing_id);
@@ -221,6 +249,7 @@ inline void worker_with_record(const int chunk_id,
         app->reset();
       }
     } else {
+      ++failures;
       spdlog::error(
           "worker_with_record: chunk {} item {} dequeued a null app", chunk_id, processing_id);
     }

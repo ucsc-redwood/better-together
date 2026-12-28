@@ -4,7 +4,8 @@
 #include <cstddef>
 
 // ----------------------------------------------------------------------------
-// SPSCQueue is a single-producer single-consumer queue.
+// SPSCQueue is a single-producer single-consumer queue. One slot stays free to tell full
+// from empty, so it holds at most Size - 1 items.
 // ----------------------------------------------------------------------------
 
 template <typename T, size_t Size = 1024>

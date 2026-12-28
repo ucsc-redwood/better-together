@@ -74,7 +74,7 @@ def solve_optimization_problem(
     add_availability_constraints(opt, x, core_types, num_stages, stage_timings_data, UNAVAILABLE)
 
     shared = ("GPU",) if allow_gpu_multi_chunk and "GPU" in core_types else ()
-    T_max, T_min, Gapness, gpu_prices = add_chunk_time_constraint(
+    T_max, _, _, gpu_prices = add_chunk_time_constraint(
         opt,
         x,
         core_types,
@@ -103,8 +103,6 @@ def solve_optimization_problem(
     while solution_count < num_solutions and opt.check() == sat:
         m = opt.model()
         max_time = float(m[T_max].as_fraction())
-        min_time = float(m[T_min].as_fraction())
-        gapness_value = float(m[Gapness].as_fraction())
 
         # Get detailed solution for JSON output
         detailed_solution = get_detailed_solution(
@@ -120,8 +118,9 @@ def solve_optimization_problem(
             detailed_solution = finalize_solution(chunks)
         detailed_solution["solution_id"] = solution_count + 1
         detailed_solution["metrics"]["max_time"] = max_time
-        detailed_solution["metrics"]["min_time"] = min_time
-        detailed_solution["metrics"]["gapness"] = gapness_value
+        # min_time and gapness stay as finalize_solution computed them from the chunks: under
+        # max_time nothing maximizes T_min, so its model value is any lower bound.
+        gapness_value = detailed_solution["metrics"]["gapness"]
 
         detailed_solutions.append(detailed_solution)
 

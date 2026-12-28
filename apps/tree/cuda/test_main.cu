@@ -3,6 +3,9 @@
 #include <omp.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <stdexcept>
+
 #include "apps/tree/tree_diff_oracle.hpp"
 #include "dispatchers.cuh"
 #include "platform/registry/device_registry.hpp"
@@ -34,6 +37,18 @@ BT_DECLARE_TREE_DIFF_TESTS_APPDATA(TreeDiffCuda, CudaTreeRunner)
 // Reproducers of the tree-app-improvements change (see tree_diff_oracle.hpp).
 TEST(TreeDiffCuda, Stage1_MortonBoundary) {
   tree::testing::RunAndCheckMortonBoundary<CudaTreeRunner>();
+}
+
+// More octree nodes than the stage-7 buffers hold: stage 7 must throw before it launches.
+TEST(TreeOctreeCapacityCuda, TooManyNodesThrow) {
+  if (!CudaTreeRunner::Available()) GTEST_SKIP() << "no CUDA device";
+  CudaTreeRunner runner;
+  tree::AppData app(runner.Mr(), 1024);
+  tree::testing::FillWithDistantPairs(app);
+  std::ranges::fill(app.u_oct_cell_size_s7, -1.0f);
+  EXPECT_THROW(runner.disp.dispatch_multi_stage(app, 1, 7), std::runtime_error);
+  ASSERT_GT(app.get_n_octree_nodes(), app.u_oct_cell_size_s7.size());
+  EXPECT_TRUE(std::ranges::all_of(app.u_oct_cell_size_s7, [](float v) { return v == -1.0f; }));
 }
 
 // Octree-build spec, "Many leaves linked into one node concurrently": k_LinkLeafNodes 100 times.
