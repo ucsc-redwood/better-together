@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
@@ -119,6 +120,7 @@ inline void run_pipeline(const Schedule& sched,
   // Where the thread that drives a Vulkan GPU chunk runs (runtime/gpu_host_thread.hpp).
   const std::vector<int> host_cores = bt::gpu_host_cores(sched, gpu_em);
 
+  std::atomic<size_t> failures{0};
   std::vector<std::thread> threads;
   for (size_t chunk_id = 0; chunk_id < n_chunks; ++chunk_id) {
     QueueTArg& q_in = queues[chunk_id];
@@ -148,10 +150,10 @@ inline void run_pipeline(const Schedule& sched,
               record_completion(app);
             };
         threads.emplace_back(
-            [&q_in, &q_out, submit, complete, n_items, is_last, depth, host_cores] {
+            [&q_in, &q_out, submit, complete, n_items, is_last, depth, host_cores, &failures] {
               bt::pin_gpu_host_thread(host_cores);
               inflight_worker<QueueTArg, AppDataTArg>(
-                  q_in, q_out, submit, complete, n_items, is_last, depth);
+                  q_in, q_out, submit, complete, n_items, is_last, depth, failures);
             });
         continue;
       }
@@ -174,10 +176,11 @@ inline void run_pipeline(const Schedule& sched,
       };
     }
     if (em == gpu_em && !host_cores.empty()) {
-      threads.emplace_back([&q_in, &q_out, fn = std::move(fn), n_items, is_last, host_cores] {
-        bt::pin_gpu_host_thread(host_cores);
-        worker<QueueTArg, AppDataTArg>(q_in, q_out, fn, n_items, is_last);
-      });
+      threads.emplace_back(
+          [&q_in, &q_out, fn = std::move(fn), n_items, is_last, host_cores, &failures] {
+            bt::pin_gpu_host_thread(host_cores);
+            worker<QueueTArg, AppDataTArg>(q_in, q_out, fn, n_items, is_last, failures);
+          });
       continue;
     }
     threads.emplace_back(worker<QueueTArg, AppDataTArg>,
@@ -185,7 +188,8 @@ inline void run_pipeline(const Schedule& sched,
                          std::ref(q_out),
                          std::move(fn),
                          n_items,
-                         is_last);
+                         is_last,
+                         std::ref(failures));
   }
 
   // Watchdog: the workers busy-yield on dequeue/enqueue with no timeout, so a stalled
@@ -205,6 +209,8 @@ inline void run_pipeline(const Schedule& sched,
     std::abort();
   }
   joined.get();
+
+  EXPECT_EQ(failures.load(), 0u) << "a stage failed (see the worker errors above)";
 
   // Completion-edge invariants: the last chunk must have finished exactly n_items and
   // every one of the pool_size distinct objects must have reached it (no orphan/starve).

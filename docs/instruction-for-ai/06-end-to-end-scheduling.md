@@ -217,6 +217,10 @@ throughput: compare depths by the per-task makespan of step 4 (vk-engine-runtime
 `schedule_run_<i>.log`. It runs the executor with `check=False` so a Jetson-VK
 teardown segfault (bugs §9) doesn't discard the already-flushed records.
 
+A schedule in which any stage fails gets no record block: the executor prints
+`### Schedule Failed ### Schedule_UID=…` instead and exits 1, and `03` finishes the remaining runs,
+lists the failed ones and exits non-zero.
+
 ## Step 4 — parse / measure
 
 ```bash

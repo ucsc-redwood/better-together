@@ -14,6 +14,7 @@
 #include <sched.h>
 #include <spdlog/spdlog.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -53,6 +54,7 @@ static std::thread gpu_chunk_thread(Disp& disp,
                                     const bool is_last,
                                     const int chunk_id,
                                     const std::vector<int>& host_cores,
+                                    std::atomic<size_t>& failures,
                                     Logger<kNumToProcess>* logger) {
   const auto seq = disp.make_seq();
   std::function<uint64_t(AppDataT*)> submit = [&disp, seq, start, end](AppDataT* app) {
@@ -75,11 +77,12 @@ static std::thread gpu_chunk_thread(Disp& disp,
                       is_last,
                       depth = vk_inflight_depth(),
                       host_cores,
+                      &failures,
                       on_submit = std::move(on_submit),
                       on_complete = std::move(on_complete)] {
     bt::pin_gpu_host_thread(host_cores);
     inflight_worker<QueueT, AppDataT>(
-        q_in, q_out, submit, complete, n_items, is_last, depth, on_submit, on_complete);
+        q_in, q_out, submit, complete, n_items, is_last, depth, failures, on_submit, on_complete);
   });
 }
 
@@ -93,6 +96,7 @@ static std::thread gpu_chunk_thread(Disp& disp,
                                     const bool is_last,
                                     const int chunk_id,
                                     const std::vector<int>& host_cores,
+                                    std::atomic<size_t>& failures,
                                     Logger<kNumToProcess>* logger) {
   std::function<void(AppDataT*)> fn = [&disp, start, end](AppDataT* app) {
     disp.dispatch_multi_stage(*app, start, end);
@@ -105,16 +109,32 @@ static std::thread gpu_chunk_thread(Disp& disp,
                        std::ref(q_out),
                        std::move(fn),
                        n_items,
-                       is_last);
+                       is_last,
+                       std::ref(failures));
   }
-  return std::thread(
-      worker<QueueT, AppDataT>, std::ref(q_in), std::ref(q_out), std::move(fn), n_items, is_last);
+  return std::thread(worker<QueueT, AppDataT>,
+                     std::ref(q_in),
+                     std::ref(q_out),
+                     std::move(fn),
+                     n_items,
+                     is_last,
+                     std::ref(failures));
 }
 
+// Report a run in which a stage failed. On stdout, next to the timing blocks: the exit code is
+// lost over some transports and on a teardown crash, so 03_run_schedule.py looks for this line.
+[[nodiscard]] static inline bool report_failures(const Schedule& schedule, const size_t failures) {
+  if (failures == 0) return false;
+  std::cout << "### Schedule Failed ### Schedule_UID=" << schedule.uid << " Failures=" << failures
+            << std::endl;
+  return true;
+}
+
+// Returns whether every stage succeeded.
 template <class OmpDispatch>
-static void warmup(const Schedule& schedule,
-                   const ExecutionModel gpu_em,
-                   const OmpDispatch& omp_dispatch) {
+[[nodiscard]] static bool warmup(const Schedule& schedule,
+                                 const ExecutionModel gpu_em,
+                                 const OmpDispatch& omp_dispatch) {
   const auto n_chunks = schedule.n_chunks();
   DispatcherT disp;
   const std::vector<AppDataPtr> dataset =
@@ -125,6 +145,7 @@ static void warmup(const Schedule& schedule,
 
   constexpr size_t num_warmup_items = 5;
   const std::vector<int> host_cores = bt::gpu_host_cores(schedule, gpu_em);
+  std::atomic<size_t> failures{0};
   std::vector<std::thread> threads;
   for (size_t chunk_id = 0; chunk_id < n_chunks; ++chunk_id) {
     QueueT& q_in = queues[chunk_id];
@@ -144,6 +165,7 @@ static void warmup(const Schedule& schedule,
                                          is_last,
                                          static_cast<int>(chunk_id),
                                          host_cores,
+                                         failures,
                                          nullptr));
     } else {  // kOMP (the warmup is constructed with only gpu_em + kOMP chunks)
       const ProcessorType cpu_pt = get_processor_type_from_chunk_config(schedule.chunks[chunk_id]);
@@ -156,16 +178,20 @@ static void warmup(const Schedule& schedule,
             omp_dispatch(cores, cores.size(), *app, start, end);
           },
           num_warmup_items,
-          is_last);
+          is_last,
+          std::ref(failures));
     }
   }
   for (auto& t : threads) t.join();
+  return !report_failures(schedule, failures);
 }
 
+// Returns whether every stage succeeded. A run with a failed stage emits no timing block: the
+// failed items have no duration and the chunks after them ran on bad input.
 template <class OmpDispatch>
-static void run_schedule(const Schedule& schedule,
-                         const ExecutionModel gpu_em,
-                         const OmpDispatch& omp_dispatch) {
+[[nodiscard]] static bool run_schedule(const Schedule& schedule,
+                                       const ExecutionModel gpu_em,
+                                       const OmpDispatch& omp_dispatch) {
   const auto n_chunks = schedule.n_chunks();
   DispatcherT disp;
   const std::vector<AppDataPtr> dataset =
@@ -176,6 +202,7 @@ static void run_schedule(const Schedule& schedule,
 
   Logger<kNumToProcess> logger;
   const std::vector<int> host_cores = bt::gpu_host_cores(schedule, gpu_em);
+  std::atomic<size_t> failures{0};
   std::vector<std::thread> threads;
   for (size_t chunk_id = 0; chunk_id < n_chunks; ++chunk_id) {
     QueueT& q_in = queues[chunk_id];
@@ -195,6 +222,7 @@ static void run_schedule(const Schedule& schedule,
                                          is_last,
                                          static_cast<int>(chunk_id),
                                          host_cores,
+                                         failures,
                                          &logger));
     } else {  // kOMP (wrong-backend GPU chunks are filtered before we get here)
       const ProcessorType cpu_pt = get_processor_type_from_chunk_config(schedule.chunks[chunk_id]);
@@ -209,12 +237,15 @@ static void run_schedule(const Schedule& schedule,
             omp_dispatch(cores, cores.size(), *app, start, end);
           },
           kNumToProcess,
-          is_last);
+          is_last,
+          std::ref(failures));
     }
   }
   for (auto& t : threads) t.join();
 
+  if (report_failures(schedule, failures)) return false;
   logger.dump_records_for_python(schedule);
+  return true;
 }
 
 // Every chunk must be runnable by THIS binary: an OMP chunk, or the GPU chunk for
@@ -261,7 +292,7 @@ inline int run(int argc,
 
   const Schedule warmup_schedule = make_warmup_schedule(gpu_em);
   validate_schedule_coverage(warmup_schedule, kNumStages);  // defensive: full coverage
-  warmup(warmup_schedule, gpu_em, omp_dispatch);
+  if (!warmup(warmup_schedule, gpu_em, omp_dispatch)) return 1;
 
   spdlog::set_level(spdlog::level::from_str(g_spdlog_log_level));
 
@@ -307,6 +338,7 @@ inline int run(int argc,
   }
   spdlog::info("Running {}/{} schedules", n_schedules_to_run, n_schedules);
 
+  bool ok = true;
   for (size_t i = 0; i < n_schedules_to_run; ++i) {
     if (const auto reason = schedule_unrunnable_reason(schedules[i])) {
       spdlog::warn("Skipping schedule {} [{}]: {}", i, schedules[i].uid, *reason);
@@ -335,10 +367,10 @@ inline int run(int argc,
       continue;
     }
     std::cout << "\n--------------------------------" << std::endl;
-    run_schedule(schedules[i], gpu_em, omp_dispatch);
+    ok = run_schedule(schedules[i], gpu_em, omp_dispatch) && ok;
   }
 
-  return 0;
+  return ok ? 0 : 1;
 }
 
 }  // namespace bt_gen_log

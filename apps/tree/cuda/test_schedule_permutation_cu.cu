@@ -3,6 +3,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <atomic>
 #include <memory_resource>
 #include <optional>
 #include <string>
@@ -131,6 +132,7 @@ RunResult run_schedule_once(const Schedule& sched) {
   }
 
   LoggerT logger;
+  std::atomic<size_t> failures{0};
   std::vector<std::thread> threads;
   for (size_t chunk_id = 0; chunk_id < n_chunks; ++chunk_id) {
     QueueT& q_in = queues[chunk_id];
@@ -149,7 +151,8 @@ RunResult run_schedule_once(const Schedule& sched) {
           std::ref(q_out),
           [&disp, start, end](tree::AppData* app) { disp.dispatch_multi_stage(*app, start, end); },
           kNumToProcess,
-          is_last);
+          is_last,
+          std::ref(failures));
     } else {
       // The sweep runs its OMP chunks unpinned: dispatch_multi_stage(AppData&, ...).
       threads.emplace_back(
@@ -160,10 +163,12 @@ RunResult run_schedule_once(const Schedule& sched) {
           std::ref(q_out),
           [start, end](tree::AppData* app) { tree::omp::dispatch_multi_stage(*app, start, end); },
           kNumToProcess,
-          is_last);
+          is_last,
+          std::ref(failures));
     }
   }
   for (auto& t : threads) t.join();
+  EXPECT_EQ(failures.load(), 0u) << "a stage failed in schedule " << sched.uid;
 
   return RunResult{std::move(dataset), std::move(logger)};
 }

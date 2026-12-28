@@ -9,6 +9,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <atomic>
 #include <thread>
 #include <vector>
 
@@ -18,8 +19,12 @@ namespace bt_demo {
 
 // Disp/App/AppPtr/Queue come from the cell's const.hpp; `stage1` is the app's
 // OMP stage-1 token (e.g. [](App* a){ tree::omp::dispatch_stage(*a, 1); }).
+// Returns how many items a stage failed on.
 template <class Disp, class App, class AppPtr, class Queue, class Stage1>
-void run(const std::vector<AppPtr>& data, Disp& disp, size_t num_to_process, Stage1 stage1) {
+[[nodiscard]] size_t run(const std::vector<AppPtr>& data,
+                         Disp& disp,
+                         size_t num_to_process,
+                         Stage1 stage1) {
   Queue q0;
   Queue q1;
 
@@ -27,7 +32,15 @@ void run(const std::vector<AppPtr>& data, Disp& disp, size_t num_to_process, Sta
     q0.enqueue(item.get());
   }
 
-  std::thread t0(worker<Queue, App>, std::ref(q0), std::ref(q1), stage1, num_to_process, false);
+  std::atomic<size_t> failures{0};
+
+  std::thread t0(worker<Queue, App>,
+                 std::ref(q0),
+                 std::ref(q1),
+                 stage1,
+                 num_to_process,
+                 false,
+                 std::ref(failures));
 
   std::thread t1(
       worker<Queue, App>,
@@ -35,10 +48,12 @@ void run(const std::vector<AppPtr>& data, Disp& disp, size_t num_to_process, Sta
       std::ref(q0),
       [&disp](App* app) { disp.dispatch_stage(*app, 2); },
       num_to_process,
-      true);
+      true,
+      std::ref(failures));
 
   t0.join();
   t1.join();
+  return failures;
 }
 
 template <class Disp, class App, class AppPtr, class Queue, class Stage1>
@@ -51,7 +66,11 @@ int run_main(int argc, char** argv, size_t num_to_process, Stage1 stage1) {
 
   const std::vector<AppPtr> dataset = make_dataset<App>(disp, 10);
 
-  run<Disp, App, AppPtr, Queue>(dataset, disp, num_to_process, stage1);
+  const size_t failures = run<Disp, App, AppPtr, Queue>(dataset, disp, num_to_process, stage1);
+  if (failures != 0) {
+    spdlog::error("{} stage failures", failures);
+    return 1;
+  }
 
   spdlog::info("Done with vector");
   return 0;
