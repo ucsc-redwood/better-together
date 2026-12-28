@@ -7,9 +7,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -213,6 +215,7 @@ std::pair<std::vector<int>, size_t> RunInflight(const size_t depth, const int n)
   size_t max_outstanding = 0;
   std::vector<int> completed;
   std::vector<int> submitted;
+  std::atomic<size_t> failures{0};
   inflight_worker<SPSCQueue<InflightItem*, 64>, InflightItem>(
       q_in,
       q_out,
@@ -228,7 +231,9 @@ std::pair<std::vector<int>, size_t> RunInflight(const size_t depth, const int n)
       },
       n,
       /*is_last=*/false,
-      depth);
+      depth,
+      failures);
+  EXPECT_EQ(failures.load(), 0u);
   // Downstream sees the same order.
   for (int i = 0; i < n; ++i) {
     InflightItem* item = nullptr;
@@ -256,6 +261,74 @@ TEST(InflightWorker, Depth1IsSubmitThenWait) {
 TEST(InflightWorker, DepthKnobAndPoolSize) {
   EXPECT_EQ(min_pool_size(/*gpu_chunks=*/2, /*cpu_chunks=*/1, /*depth=*/2), 5u);
   EXPECT_EQ(min_pool_size(1, 0, 1), 1u);
+}
+
+// ---- A stage that throws: every item still leaves the worker, and each failure is counted ----
+// Regression: the workers only logged the exception, so bm-gen-logs timed the failed run and
+// exited 0. Items 2 and 5 of 8 fail.
+using ItemQueue = SPSCQueue<InflightItem*, 64>;
+
+template <class RunWorker>
+void ExpectTwoFailuresAndFullDrain(const RunWorker& run_worker) {
+  constexpr size_t kItems = 8;
+  std::vector<InflightItem> items(kItems);
+  ItemQueue q_in;
+  ItemQueue q_out;
+  for (size_t i = 0; i < kItems; ++i) {
+    items[i].id = static_cast<int>(i);
+    ASSERT_TRUE(q_in.enqueue(&items[i]));
+  }
+  std::atomic<size_t> failures{0};
+  run_worker(q_in, q_out, kItems, failures);
+  EXPECT_EQ(failures.load(), 2u);
+  for (size_t i = 0; i < kItems; ++i) {
+    InflightItem* item = nullptr;
+    ASSERT_TRUE(q_out.dequeue(item));
+    EXPECT_EQ(item, &items[i]);
+  }
+}
+
+void FailOn2And5(const InflightItem* item) {
+  if (item->id == 2) throw std::runtime_error("stage failed");
+  if (item->id == 5) throw 5;  // not a std::exception
+}
+
+TEST(WorkerFailure, WorkerCountsAndDrains) {
+  ExpectTwoFailuresAndFullDrain(
+      [](ItemQueue& in, ItemQueue& out, const size_t n, std::atomic<size_t>& failures) {
+        worker<ItemQueue, InflightItem>(in, out, FailOn2And5, n, /*is_last=*/true, failures);
+      });
+}
+
+TEST(WorkerFailure, WorkerWithRecordCountsAndDrains) {
+  ExpectTwoFailuresAndFullDrain(
+      [](ItemQueue& in, ItemQueue& out, const size_t n, std::atomic<size_t>& failures) {
+        Logger<8> logger;
+        worker_with_record<ItemQueue, InflightItem>(
+            0, logger, in, out, FailOn2And5, n, /*is_last=*/true, failures);
+      });
+}
+
+TEST(WorkerFailure, InflightWorkerCountsSubmitAndCompleteAndDrains) {
+  for (const size_t depth : {1u, 2u}) {
+    ExpectTwoFailuresAndFullDrain(
+        [depth](ItemQueue& in, ItemQueue& out, const size_t n, std::atomic<size_t>& failures) {
+          inflight_worker<ItemQueue, InflightItem>(
+              in,
+              out,
+              [](const InflightItem* item) -> uint64_t {
+                if (item->id == 2) throw std::runtime_error("submit failed");
+                return 0;
+              },
+              [](const InflightItem* item, uint64_t) {
+                if (item->id == 5) throw std::runtime_error("complete failed");
+              },
+              n,
+              /*is_last=*/true,
+              depth,
+              failures);
+        });
+  }
 }
 
 // ---- Case 5.2: a >kMaxChunks schedule must throw a clean std::out_of_range from the

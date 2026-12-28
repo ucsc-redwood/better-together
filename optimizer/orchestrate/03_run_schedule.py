@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from orchestrate.case import Case  # noqa: E402
 from orchestrate.transport import deploy_and_run_adb, deploy_and_run_ssh  # noqa: E402
 
+FAILED_MARK = "### Schedule Failed ###"  # printed by bm_gen_log_common.hpp
 DEFAULT_BUILD = {"vk": "build/vulkan", "cu": "build/jetson"}
 
 
@@ -88,6 +89,7 @@ def main():
             os.remove(stale)
     print(f"binary   {binary}\nschedule {schedule}\ntarget   {args.device}\n")
 
+    failed = []
     for i in range(1, args.repeat + 1):
         print(f"=== run {i}/{args.repeat} ===")
         if args.adb_serial:
@@ -107,6 +109,12 @@ def main():
         with open(log, "w") as f:
             f.write(out)
         print(f"  -> {log}  ({out.count('### Python Begin ###')} schedule record blocks)")
+        # The binary's exit code is no use here: a teardown crash after good records is
+        # tolerated (transport.py). It prints this line instead of a failed schedule's records.
+        failed += [f"run {i}: {ln}" for ln in out.splitlines() if ln.startswith(FAILED_MARK)]
+
+    if failed:
+        sys.exit("a stage failed, so these have no timings:\n  " + "\n  ".join(failed))
 
     print(
         f"\ndone. parse with: uv run optimizer/orchestrate/04_parse_schedules.py {args.log_folder}"
